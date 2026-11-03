@@ -948,6 +948,14 @@ def parse_args() -> argparse.Namespace:
         help="Model for judging",
     )
     parser.add_argument(
+        "--llm-base-url", default=None,
+        help="OpenAI-compatible base URL for the answerer",
+    )
+    parser.add_argument(
+        "--judge-base-url", default=None,
+        help="OpenAI-compatible base URL for the judge",
+    )
+    parser.add_argument(
         "--provider", default="openai",
         help="LLM provider (openai, anthropic, azure)",
     )
@@ -1114,10 +1122,12 @@ async def async_main() -> None:
 
     answerer = LLMClient(
         model=args.answerer_model, provider=args.provider, rpm=args.rpm,
+        base_url=args.llm_base_url, api_key=os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY"),
     )
     judge_provider = args.judge_provider or args.provider
     judge_llm = LLMClient(
         model=args.judge_model, provider=judge_provider, rpm=args.rpm,
+        base_url=args.judge_base_url or args.llm_base_url, api_key=os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY"),
     )
 
     if args.evaluate_only:

@@ -90,6 +90,10 @@ class LLMClient:
 
         after_cot = re.split(r"</judge_thinking>|</thinking>", text, flags=re.IGNORECASE)
         verdict_region = after_cot[-1].strip() if after_cot else text
+        # Judges sometimes place their verdict inside the thinking block and emit
+        # nothing after the closing tag; an empty tail must not become a silent FAIL.
+        if not verdict_region:
+            verdict_region = text
         verdict_lines = [line.strip().lower() for line in verdict_region.splitlines() if line.strip()]
 
         for line in reversed(verdict_lines):

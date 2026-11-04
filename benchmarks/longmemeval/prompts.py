@@ -12,6 +12,7 @@ Answer generation prompt adapted from:
     https://github.com/xiaowu0162/LongMemEval/blob/main/src/generation/run_generation.py
 """
 
+import os
 from datetime import datetime as _datetime, timezone as _timezone
 from typing import List, Dict, Any
 
@@ -228,17 +229,36 @@ def get_answer_generation_prompt(
     if not search_results:
         memories_text = "(No relevant memories found)"
     else:
-        # Group memories by timestamp to save tokens and show temporal structure
+        # Ablation switch so session provenance is the only variable between arms:
+        #   MNEMONICS_PROVENANCE=date -> legacy prompt (date headers, no session identity)
+        #   MNEMONICS_PROVENANCE=off  -> no headers at all
+        #   default "full"            -> date + session identity
+        provenance = os.environ.get("MNEMONICS_PROVENANCE", "full").strip().lower()
+        if provenance == "off":
+            search_results = [{"memory": r.get("memory", "")} for r in search_results]
+        elif provenance == "date":
+            search_results = [
+                {"memory": r.get("memory", ""), "created_at": r.get("created_at", "")}
+                for r in search_results
+            ]
+        # Group memories by timestamp and session to save tokens and show temporal structure
         lines = []
         current_date = None
+        current_session = None
         for result in search_results:
             memory = result.get("memory", "")
             created_at = result.get("created_at", "")
-            if created_at:
-                date_str = _to_human_date(created_at)
-                if date_str != current_date:
-                    current_date = date_str
-                    lines.append(f"\n--- {date_str} ---")
+            session_id = result.get("session_id", "")
+            if created_at or session_id:
+                date_str = _to_human_date(created_at) if created_at else ""
+                if (date_str, session_id) != (current_date, current_session):
+                    current_date, current_session = date_str, session_id
+                    header_parts = []
+                    if date_str:
+                        header_parts.append(date_str)
+                    if session_id:
+                        header_parts.append(f"session {session_id}")
+                    lines.append(f"\n--- {' | '.join(header_parts)} ---")
                 lines.append(f"- {memory}")
             else:
                 lines.append(f"- {memory}")

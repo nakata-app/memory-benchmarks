@@ -288,6 +288,8 @@ class Mem0Client:
                     }
                     if r.get("created_at"):
                         entry["created_at"] = r["created_at"]
+                    if r.get("session_id"):
+                        entry["session_id"] = r["session_id"]
                     if r.get("updated_at"):
                         entry["updated_at"] = r["updated_at"]
                     # Map score_breakdown → score_debug for consistency
@@ -469,6 +471,8 @@ def format_search_results(search_results: list[dict]) -> tuple[list[dict], dict 
         }
         if r.get("created_at"):
             entry["created_at"] = r["created_at"]
+        if r.get("session_id"):
+            entry["session_id"] = r["session_id"]
         if r.get("updated_at"):
             entry["updated_at"] = r["updated_at"]
         if r.get("score_debug"):

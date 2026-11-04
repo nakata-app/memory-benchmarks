@@ -160,11 +160,14 @@ def _format_retrieval_memories(
         mem = r.get("memory", "")
         score = r.get("score", 0)
         created = r.get("created_at", "")
+        session = r.get("session_id", "")
         parts = [f"{i}. {mem}"]
         if score:
             parts.append(f"(score={score:.4f})")
         if created:
             parts.append(f"[created: {created}]")
+        if session:
+            parts.append(f"[session: {session}]")
         lines.append(" ".join(parts))
     return "\n".join(lines)
 
@@ -448,7 +451,12 @@ async def ingest_question(
                     debug_file.write(f"  {msg['role']}: {msg['content'][:200]}\n")
                 debug_file.write("\n")
 
-            response = await mem0.add(messages, user_id, timestamp=session_timestamp)
+            response = await mem0.add(
+                messages,
+                user_id,
+                timestamp=session_timestamp,
+                metadata={"session_id": session_id},
+            )
 
             if response is not None:
                 total_processed += 1
@@ -504,6 +512,27 @@ async def ingest_question(
 # ===============================================================================
 # SEARCH + ANSWER + JUDGE
 # ===============================================================================
+
+
+def _strip_mem_thinking(generated_answer: str) -> str:
+    """Reasoning tag'lerini temizle; kapanışsız <mem_thinking> asla judge'a ulaşmasın."""
+    generated_answer = re.sub(
+        r"[<\[]mem_thinking[>\]].*?[<\[]/mem_thinking[>\]]",
+        "",
+        generated_answer,
+        flags=re.DOTALL,
+    )
+    unclosed = re.search(r"<mem_thinking>|\[mem_thinking\]", generated_answer)
+    if unclosed:
+        tail = generated_answer[unclosed.end():]
+        if "ANSWER:" in tail:
+            generated_answer = tail.rsplit("ANSWER:", 1)[-1]
+        else:
+            generated_answer = generated_answer[: unclosed.start()]
+    generated_answer = generated_answer.strip()
+    if "ANSWER:" in generated_answer:
+        generated_answer = generated_answer.rsplit("ANSWER:", 1)[-1].strip()
+    return generated_answer
 
 
 async def process_question_answerer(
@@ -593,14 +622,7 @@ async def process_question_answerer(
         generated_answer = await answerer.generate(system="", user=gen_prompt)
 
         # Strip chain-of-thought tags
-        generated_answer = re.sub(
-            r"[<\[]mem_thinking[>\]].*?[<\[]/mem_thinking[>\]]",
-            "",
-            generated_answer,
-            flags=re.DOTALL,
-        ).strip()
-        if "ANSWER:" in generated_answer:
-            generated_answer = generated_answer.rsplit("ANSWER:", 1)[-1].strip()
+        generated_answer = _strip_mem_thinking(generated_answer)
 
         # Judge: yes/no correctness
         judge_prompt = get_judge_prompt(
@@ -757,14 +779,7 @@ async def apply_longmemeval_answerer_judge_to_saved_result(
             user_profile=user_profile,
         )
         generated_answer = await answerer.generate(system="", user=gen_prompt)
-        generated_answer = re.sub(
-            r"[<\[]mem_thinking[>\]].*?[<\[]/mem_thinking[>\]]",
-            "",
-            generated_answer,
-            flags=re.DOTALL,
-        ).strip()
-        if "ANSWER:" in generated_answer:
-            generated_answer = generated_answer.rsplit("ANSWER:", 1)[-1].strip()
+        generated_answer = _strip_mem_thinking(generated_answer)
 
         judge_prompt = get_judge_prompt(
             question_type=question_type,
